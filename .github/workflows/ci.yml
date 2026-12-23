@@ -14,9 +14,29 @@ on:
 
 jobs:
   test:
-    name: UI and API tests
+    name: UI, API, Postman and DB tests
     runs-on: ubuntu-latest
     timeout-minutes: 30
+
+    # SQL Server runs as a service container, so the DB tests run in CI.
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: 'Y'
+          MSSQL_SA_PASSWORD: 'Ci_Test_Passw0rd!'
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P 'Ci_Test_Passw0rd!' -C -Q 'SELECT 1' || exit 1"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      CI: true
+      DB_ENABLED: 'true'
+      DB_PASSWORD: 'Ci_Test_Passw0rd!'
 
     steps:
       - name: Check out the code
@@ -37,10 +57,11 @@ jobs:
       - name: Type-check the TypeScript code
         run: npm run typecheck
 
-      - name: Run all tests
+      - name: Run Playwright tests (UI, API, DB)
         run: npm test
-        env:
-          CI: true
+
+      - name: Run Postman collection with Newman
+        run: npm run test:postman
 
       - name: Upload the HTML report
         if: always()
@@ -50,10 +71,18 @@ jobs:
           path: playwright-report/
           retention-days: 14
 
+      - name: Upload JUnit results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: junit-results
+          path: test-results/*.xml
+          retention-days: 14
+
       - name: Upload failure traces and screenshots
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: test-results
+          name: test-artifacts
           path: test-results/
           retention-days: 7

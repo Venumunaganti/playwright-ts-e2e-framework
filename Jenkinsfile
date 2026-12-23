@@ -1,6 +1,7 @@
 // Jenkins pipeline (Declarative syntax).
-// Needs: the NodeJS plugin with a tool named "node22" configured in Jenkins,
-// and the JUnit plugin to show test results.
+// Needs: the NodeJS plugin with a tool named "node22" and the JUnit plugin.
+// DB tests: set DB_ENABLED to 'true' in the job's environment, and point DB_HOST
+// at a reachable SQL Server. Left at 'false' they are skipped.
 pipeline {
     agent any
 
@@ -20,6 +21,7 @@ pipeline {
 
     environment {
         CI = 'true'
+        DB_ENABLED = 'false'
     }
 
     stages {
@@ -36,16 +38,22 @@ pipeline {
             }
         }
 
-        stage('Test') {
+        stage('Playwright tests') {
             steps {
                 sh 'npm test'
+            }
+        }
+
+        stage('Postman (Newman)') {
+            steps {
+                sh 'npm run test:postman'
             }
         }
     }
 
     post {
         always {
-            junit allowEmptyResults: true, testResults: 'test-results/junit.xml'
+            junit allowEmptyResults: true, testResults: 'test-results/*.xml'
             archiveArtifacts artifacts: 'playwright-report/**', allowEmptyArchive: true
         }
     }

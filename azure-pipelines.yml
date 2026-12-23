@@ -1,5 +1,7 @@
 # Azure DevOps pipeline.
 # Create a pipeline in Azure DevOps and point it at this file (azure-pipelines.yml).
+# DB tests: set DB_ENABLED to 'true' and DB_HOST / DB_PASSWORD in the pipeline
+# variables (or a variable group) only when a SQL Server is reachable from the agent.
 trigger:
   branches:
     include:
@@ -21,6 +23,10 @@ schedules:
 pool:
   vmImage: 'ubuntu-latest'
 
+variables:
+  CI: 'true'
+  DB_ENABLED: 'false'
+
 steps:
   - task: NodeTool@0
     displayName: Use Node.js 22
@@ -37,16 +43,23 @@ steps:
     displayName: Type-check TypeScript
 
   - script: npm test
-    displayName: Run Playwright tests
+    displayName: Run Playwright tests (UI, API, DB)
     env:
       CI: 'true'
+      DB_ENABLED: $(DB_ENABLED)
+      DB_HOST: $(DB_HOST)
+      DB_PASSWORD: $(DB_PASSWORD)
+
+  - script: npm run test:postman
+    displayName: Run Postman collection with Newman
+    condition: succeededOrFailed()
 
   - task: PublishTestResults@2
     displayName: Publish JUnit test results
     condition: succeededOrFailed()
     inputs:
       testResultsFormat: JUnit
-      testResultsFiles: test-results/junit.xml
+      testResultsFiles: 'test-results/*.xml'
       failTaskOnFailedTests: false
 
   - task: PublishPipelineArtifact@1

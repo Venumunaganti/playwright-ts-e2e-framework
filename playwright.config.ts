@@ -39,5 +39,11 @@ export default defineConfig({
       name: 'api',
       testMatch: /api\/.*\.spec\.ts/,
     },
+    {
+      name: 'db',
+      testMatch: /db\/.*\.spec\.ts/,
+      fullyParallel: false,
+      workers: 1,
+    },
   ],
 });

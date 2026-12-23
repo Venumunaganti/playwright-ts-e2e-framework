@@ -19,4 +19,18 @@ export const env = {
   standardPassword: process.env.STANDARD_PASSWORD ?? 'secret_sauce',
   lockedOutUser: process.env.LOCKED_OUT_USER ?? 'locked_out_user',
   lockedOutPassword: process.env.LOCKED_OUT_PASSWORD ?? 'secret_sauce',
+
+  /**
+   * SQL Server for the DB tests. Off by default so local runs without a
+   * database still pass. CI and docker-compose turn it on with DB_ENABLED=true.
+   * DB_PASSWORD has a throwaway default for the local docker-compose database only.
+   */
+  db: {
+    enabled: process.env.DB_ENABLED === 'true',
+    host: process.env.DB_HOST ?? 'localhost',
+    port: Number(process.env.DB_PORT ?? 1433),
+    name: process.env.DB_NAME ?? 'master',
+    user: process.env.DB_USER ?? 'sa',
+    password: process.env.DB_PASSWORD ?? 'Local_Dev_Passw0rd!',
+  },
 } as const;

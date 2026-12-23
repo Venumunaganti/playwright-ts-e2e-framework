@@ -33,8 +33,18 @@ playwright-ts-e2e-framework/
 ├── .github/
 │   └── workflows/
 │       └── ci.yml                  GitHub Actions pipeline
+├── db/
+│   └── init.sql                    SQL Server schema and seed data for DB tests
 ├── docs/
-│   └── PROJECT_GUIDE.md            this document
+│   ├── PROJECT_GUIDE.md            this document
+│   ├── TEST_PLAN.md                test plan (scope, environments, defects)
+│   ├── DEFECT_TEMPLATE.md          how to write a defect report
+│   └── requirements/
+│       └── checkout.md             sample requirement for AI test-idea generation
+├── postman/
+│   └── posts.postman_collection.json   Postman collection run by Newman
+├── scripts/
+│   └── generate-test-ideas.ts      Claude AI script: requirement -> test ideas
 ├── src/                            reusable code (not tests)
 │   ├── config/
 │   │   └── env.ts                  all settings in one place (URLs, users)
@@ -48,18 +58,24 @@ playwright-ts-e2e-framework/
 │   │   ├── InventoryPage.ts        the product list
 │   │   ├── CartPage.ts
 │   │   └── CheckoutPage.ts
-│   └── api/
-│       └── ApiClient.ts            small helper for HTTP requests
+│   ├── api/
+│   │   └── ApiClient.ts            small helper for HTTP requests
+│   └── db/
+│       └── SqlDb.ts                SQL Server helper (mssql driver)
 ├── tests/                          the actual tests
 │   ├── ui/
 │   │   ├── login.spec.ts
 │   │   ├── inventory-cart.spec.ts
 │   │   └── checkout-e2e.spec.ts
-│   └── api/
-│       └── posts.spec.ts
+│   ├── api/
+│   │   └── posts.spec.ts
+│   └── db/
+│       └── products-orders.spec.ts
+├── .github/workflows/ci.yml        (see section 10.1)
 ├── azure-pipelines.yml             Azure DevOps pipeline
 ├── Jenkinsfile                     Jenkins pipeline
-├── playwright.config.ts            Playwright settings (browsers, retries, reports)
+├── docker-compose.yml              local SQL Server for DB tests
+├── playwright.config.ts            Playwright settings (projects, retries, reports)
 ├── tsconfig.json                   TypeScript compiler settings
 ├── package.json                    dependencies and npm scripts
 ├── .env.example                    template for optional overrides
@@ -622,7 +638,70 @@ Environment variables override the defaults in `src/config/env.ts`. `.env` is gi
 
 ---
 
-## 13. Design decisions summary
+## 13. Extra tools: Postman, SQL Server, Claude AI, test documents
+
+### 13.1 Postman and Newman (API)
+
+`postman/posts.postman_collection.json` holds the same API checks as `tests/api/posts.spec.ts`, written as Postman requests. Each request has a small test script:
+
+```js
+pm.test('status is 201', () => pm.response.to.have.status(201));
+pm.test('echoes the title', () => pm.expect(pm.response.json().title).to.eql('Newman test'));
+```
+
+**Newman** is Postman's command-line runner. It runs the collection without the Postman app:
+
+```bash
+npm run test:postman
+```
+
+It writes `test-results/newman-junit.xml`, which Jenkins and Azure DevOps read. Use Postman to design and explore requests, and commit the exported collection so CI can run it.
+
+### 13.2 SQL Server (database)
+
+Tests in `tests/db/products-orders.spec.ts` check data rules with SQL queries:
+
+```ts
+const rows = await db.query<{ n: number }>(`
+  SELECT COUNT(*) AS n
+  FROM dbo.Orders o
+  LEFT JOIN dbo.Products p ON p.ProductId = o.ProductId
+  WHERE p.ProductId IS NULL`);
+expect(rows[0].n).toBe(0);   // no order points to a missing product
+```
+
+- `src/db/SqlDb.ts` wraps the `mssql` driver. It connects on the first query and retries, because a database container can take time to start.
+- `db/init.sql` creates the tables and sample data before the tests run, so every run starts from the same data.
+- The tests are skipped unless `DB_ENABLED=true`, so the normal local run works without a database.
+
+Run them locally with Docker:
+
+```bash
+docker compose up -d
+DB_ENABLED=true npm run test:db
+```
+
+In CI, GitHub Actions starts SQL Server as a service container and sets `DB_ENABLED=true` automatically.
+
+### 13.3 Claude AI test-idea generator
+
+`scripts/generate-test-ideas.ts` sends a requirement file to the Claude API and saves the suggested test ideas to `generated/`:
+
+```bash
+ANTHROPIC_API_KEY=your-key npm run ai:test-ideas -- docs/requirements/checkout.md
+```
+
+The script reads the key only from the environment. Without a key it prints a message and exits normally, so CI stays green. A QA engineer reviews the ideas before writing any test. AI drafts ideas; it does not decide what is correct.
+
+### 13.4 Test documents
+
+- `docs/TEST_PLAN.md`: scope, environments, entry and exit criteria, and where each test lives.
+- `docs/DEFECT_TEMPLATE.md`: how to write a defect (summary, steps, expected vs actual, severity, priority, evidence). It maps to Jira fields.
+- `docs/requirements/`: plain-text requirements, the input for AI test-idea generation.
+
+---
+
+## 14. Design decisions summary
 
 - **Page objects** keep locators in one place, so UI changes need small fixes.
 - **Fixtures** remove repeated setup, such as logging in.
